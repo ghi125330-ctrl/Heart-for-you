@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AÝGÖZEL - Running Heart</title>
+    <style>
+        /* Сбрасываем отступы и делаем фон полностью черным */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden; /* Убираем скроллбары */
+            font-family: Arial, sans-serif;
+        }
+        
+        /* Canvas занимает весь экран */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="heartCanvas"></canvas>
+
+<script>
+    // --- ЧАСТЬ 1: НАСТРОЙКА ХОЛСТА И ЦЕНТРИРОВАНИЕ ---
+    
+    const canvas = document.getElementById('heartCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let width, height;
+    let centerX, centerY;
+
+    // Функция для адаптации canvas под размер окна
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+        // Находим точный центр экрана
+        centerX = width / 2;
+        centerY = height / 2;
+    }
+
+    // Слушаем изменение размера окна
+    window.addEventListener('resize', resize);
+    resize(); // Вызываем сразу при загрузке
+
+    // Глобальная переменная времени для анимации (скорость бегущего текста)
+    let timeOffset = 0;
+
+    // Конец 1-й части
+      // --- ЧАСТЬ 2: МАТЕМАТИКА КОНТУРА СЕРДЦА ---
+    
+    // Параметрическое уравнение 2D-сердца.
+    // Возвращает координаты {x, y} для заданного угла t (от 0 до 2*Math.PI)
+    function getHeartPosition(t, scale) {
+        // Классическая формула идеального гладкого сердца
+        let x = 16 * Math.pow(Math.sin(t), 3);
+        let y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        
+        // Инвертируем Y (минус перед y), так как в Canvas ось Y направлена вниз,
+        // а в математике — вверх. Умножаем на масштаб (scale).
+        return {
+            x: x * scale,
+            y: -y * scale 
+        };
+    }
+
+    // Текст, который будет бегать по контуру
+    const textPhrase = "I love you "; // Пробел в конце обязателен, чтобы слова не слипались
+    
+    // Базовый масштаб сердца
+    let heartScale = 15; 
+    
+    // Функция для динамического расчета масштаба под размер экрана устройства
+    function updateScale() {
+        // Берем меньшую сторону экрана (чтобы сердце точно влезло и не обрезалось)
+        let minDimension = Math.min(width, height);
+        // Делим на 45 — это математически выверенный коэффициент для данных пропорций
+        heartScale = minDimension / 45; 
+    }
+    
+    // Вызываем сразу, чтобы задать масштаб при старте
+    updateScale();
+    // И обновляем масштаб, если пользователь перевернул телефон или изменил окно
+    window.addEventListener('resize', updateScale);
+
+    // Конец 2-й части
+      // --- ЧАСТЬ 3: ОТРИСОВКА БЕГУЩЕГО ТЕКСТА ПО КОНТУРУ ---
+    
+    // Создаем очень длинную строку, повторяя "I love you ", чтобы хватило на весь контур
+    const fullText = textPhrase.repeat(50); 
+    
+    function drawRunningText() {
+        // Настройки шрифта для бегущего текста
+        ctx.fillStyle = '#ff1a1a'; // Ярко-красный цвет
+        
+        // Динамический размер шрифта: на телефонах чуть меньше, на ПК чуть больше
+        let fontSize = Math.max(12, Math.floor(heartScale * 0.9)); 
+        ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        // Количество букв, которые мы разместим по контуру сердца.
+        // Зависит от масштаба экрана, чтобы буквы располагались равномерно и не слипались.
+        let textCount = Math.floor(heartScale * 14); 
+        
+        // Жесткое ограничение для 100% защиты от лагов даже на самых старых устройствах
+        if (textCount > 400) textCount = 400; 
+
+        // Проходимся циклом и рисуем каждую букву на своем месте
+        for (let i = 0; i < textCount; i++) {
+            // Вычисляем позицию t (от 0 до 2π) на контуре
+            let t = (i / textCount) * Math.PI * 2;
+            
+            // Добавляем timeOffset для эффекта движения (бегущей строки).
+            // Берем остаток от деления на 2π, чтобы текст двигался по замкнутому кругу бесконечно.
+            let currentT = (t + timeOffset) % (Math.PI * 2);
+            
+            // Находим координаты (x, y) для текущей буквы
+            let pos = getHeartPosition(currentT, heartScale);
+            
+            // Чтобы буква была правильно повернута вдоль линии контура,
+            // берем точку чуть-чуть впереди по кривой и вычисляем угол между ними (atan2).
+            let nextPos = getHeartPosition((currentT + 0.01) % (Math.PI * 2), heartScale);
+            let angle = Math.atan2(nextPos.y - pos.y, nextPos.x - pos.x);
+            
+            // Берем нужную букву по индексу
+            let char = fullText.charAt(i % fullText.length);
+            
+            // === Магия Canvas: Трансформация и отрисовка ===
+            ctx.save();
+            // Переносим начало координат в центр экрана + позиция на контуре
+            ctx.translate(centerX + pos.x, centerY + pos.y);
+            // Поворачиваем холст на вычисленный угол
+            ctx.rotate(angle);
+            // Рисуем букву точно в этой точке (0, 0 относительно новой системы координат)
+            ctx.fillText(char, 0, 0);
+            ctx.restore();
+        }
+    }
+
+    // Конец 3-й части
+      // --- ЧАСТЬ 4: ЦЕНТРАЛЬНАЯ НАДПИСЬ И ОБЩАЯ ОТРИСОВКА ---
+    
+    // Текст, который будет стоять в центре
+    const centralText = "AÝGÖZEL";
+
+    function drawCentralText() {
+        // Настройки шрифта для центральной надписи
+        ctx.fillStyle = '#ff1a1a'; // Ярко-красный цвет
+        
+        // Размер шрифта для центральной надписи, пропорциональный размеру экрана
+        let centralFontSize = Math.max(30, Math.floor(heartScale * 3));
+        ctx.font = `bold ${centralFontSize}px 'Arial Black', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Эффект свечения (красного глоу)
+        ctx.shadowColor = '#ff0000'; // Цвет свечения
+        ctx.shadowBlur = 20;         // Радиус размытия свечения
+
+        // Рисуем центральный текст
+        ctx.fillText(centralText, centerX, centerY);
+
+        // Отключаем свечение, чтобы оно не влияло на другие элементы
+        ctx.shadowBlur = 0;
+    }
+
+    // Главная функция отрисовки всего кадра
+    function draw() {
+        // Очищаем весь холст черным цветом
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, width, height);
+
+        // 1. Отрисовываем бегущий текст по контуру сердца
+        drawRunningText();
+
+        // 2. Отрисовываем центральный, статичный текст "AÝGÖZEL"
+        drawCentralText();
+    }
+
+    // Конец 4-й части
+      // --- ЧАСТЬ 5: АНИМАЦИОННЫЙ ЦИКЛ И ЗАВЕРШЕНИЕ ---
+    
+    // Скорость движения текста по контуру. 
+    // Измени это число (например, 0.01 или 0.002), чтобы сделать быстрее или медленнее.
+    const speed = 0.005; 
+
+    // Главная функция цикла анимации
+    function animate() {
+        // 1. Увеличиваем смещение, чтобы текст сдвинулся на шаг вперед
+        // Мы вычитаем скорость, чтобы текст бежал по часовой стрелке (красивее смотрится)
+        timeOffset -= speed;
+        
+        // 2. Отрисовываем кадр (очистка, бегущий текст, центральный текст)
+        draw();   
+        
+        // 3. Запрашиваем у браузера следующий кадр (обеспечивает плавные 60 FPS без лагов)
+        requestAnimationFrame(animate);
+    }
+
+    // Запускаем магию!
+    animate();
+
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
